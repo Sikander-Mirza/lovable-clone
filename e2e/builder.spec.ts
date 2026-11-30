@@ -199,6 +199,52 @@ test.describe("bento rows", () => {
   });
 });
 
+test.describe("header and hero collisions", () => {
+  const PHOTO = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'><rect width='1600' height='900' fill='teal'/></svg>";
+  const frame = (page: import("@playwright/test").Page) => page.frameLocator('iframe[title="Preview"]');
+  /** The kit site with a full-screen hero: a Parallax background photo, and (optionally) a fixed navbar sitting on the headline. */
+  const heroSite = (collide: boolean) =>
+    KIT_REPLY.replace("Reveal, Stagger,", "Reveal, Parallax, Stagger,").replace(
+      /<section className="flex min-h-screen[\s\S]*?<\/section>/,
+      (collide ? '<header className="fixed inset-x-0 top-[88px] z-50 flex justify-between px-8 text-lg"><a href="#a">HOME AND ABOUT AND PACKAGES</a><a href="#b">ENQUIRE</a></header>' : "") +
+        '<section className="relative min-h-screen overflow-hidden px-8 ' + (collide ? "pt-0" : "pt-32") + '">' +
+        '<Parallax speed={0.2}><img data-testid="bg" alt="Hero photo" src="' + PHOTO.replace(/"/g, "'") + '" className="absolute inset-0 h-full w-full object-cover opacity-60" /></Parallax>' +
+        (collide ? '<p className="absolute left-8 top-8 text-lg">LONDON AND WORLDWIDE PHOTOGRAPHY</p>' : '<p className="relative text-lg">LONDON AND WORLDWIDE PHOTOGRAPHY</p>') +
+        '<h1 className="relative text-7xl font-light leading-[0.9]">Amara<br />Voss</h1></section>'
+    );
+
+  test("a photo wrapped in Parallax fills the hero instead of collapsing to nothing", async ({ page }) => {
+    await mockAI(page, { reply: heroSite(false) });
+    await buildSite(page);
+    const photo = frame(page).getByTestId("bg");
+    await photo.waitFor({ state: "attached", timeout: 60_000 });
+    await expect.poll(async () => (await photo.boundingBox())?.height ?? 0, { timeout: 20_000 }).toBeGreaterThan(300);
+    expect((await photo.boundingBox())!.width).toBeGreaterThan(400);
+  });
+
+  test("a navbar printed over the hero text is measured and one click asks the AI to fix it", async ({ page }) => {
+    const requests = await mockAI(page, { reply: heroSite(true) });
+    await buildSite(page);
+    const banner = page.getByRole("status").filter({ hasText: /layout problems? found/ });
+    await expect(banner).toBeVisible({ timeout: 60_000 });
+    await banner.getByRole("button", { name: "Fix with AI" }).click();
+    await expect.poll(() => requests.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+    const sent = requests[1].messages.at(-1)!.content;
+    expect(sent).toMatch(/is printed on top of the text/);
+    expect(sent).toMatch(/LONDON AND WORLDWIDE/);
+    expect(sent).toMatch(/the fixed navbar covers the content under it/);
+    await expect(page.getByText("Fix the layout problems found on the page")).toBeVisible();
+  });
+
+  test("a healthy site (tight headline, closed accordion, carousel, marquee) raises no false alarm", async ({ page }) => {
+    await mockAI(page, { reply: heroSite(false) });
+    await buildSite(page);
+    await frame(page).getByTestId("bg").waitFor({ state: "attached", timeout: 60_000 });
+    await page.waitForTimeout(14_000); // past the after-build measurement
+    await expect(page.getByText(/layout problems? found/)).toHaveCount(0);
+  });
+});
+
 test.describe("broken images", () => {
   test("one broken image does not stop the design review, and the AI is told about it", async ({ page }) => {
     const reply = siteWith(

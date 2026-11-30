@@ -213,7 +213,15 @@ export function Parallax(props) {
   var ref = useRef(null);
   useEffect(function () {
     var el = ref.current;
-    if (!el || reduced()) return;
+    if (!el) return;
+    // Around an absolutely positioned photo (a hero background) this wrapper has no size of its own, and because it is
+    // transformed the photo is positioned against IT, so the photo would be 0px tall: make the wrapper fill the section.
+    var child = el.firstElementChild;
+    if (child && el.offsetHeight < 2 && getComputedStyle(child).position === "absolute") {
+      el.style.position = "absolute";
+      el.style.top = el.style.right = el.style.bottom = el.style.left = "0";
+    }
+    if (reduced()) return;
     var raf = 0, k = props.speed == null ? 0.15 : props.speed;
     function update() {
       raf = 0;

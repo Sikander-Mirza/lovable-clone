@@ -90,3 +90,18 @@ test("broken images are reported once, in the review and in the health check", (
   assert.equal(check.status, "fail");
   assert.equal(probeChecks(probe()).find((c) => c.id === "images-load")!.status, "pass");
 });
+
+test("colliding text and pictures with no size become findings and failing checks", () => {
+  const p = probe({
+    overlaps: [{ a: "HOME", b: "LONDON & WORLDWIDE", pinned: true }],
+    collapsedImages: [{ src: "x.jpg", alt: "Hero" }],
+  });
+  const text = reviewFindings([{ label: "desktop", probe: p }]);
+  assert.match(text, /At desktop width the text "HOME" is printed on top of the text "LONDON & WORLDWIDE" \(the fixed navbar covers/);
+  assert.match(text, /Missing picture: the image "Hero" loaded but takes no space/);
+  const checks = probeChecks(p);
+  assert.equal(checks.find((c) => c.id === "layout-overlap")!.status, "fail");
+  assert.equal(checks.find((c) => c.id === "images-visible")!.status, "fail");
+  assert.equal(probeChecks(probe()).find((c) => c.id === "layout-overlap")!.status, "pass");
+});
+

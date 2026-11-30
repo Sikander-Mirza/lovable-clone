@@ -21,7 +21,7 @@ import { buildPreviewDoc } from "@/lib/previewDoc";
 import { sameFiles } from "@/lib/versions";
 import EditBar, { type Selection } from "./EditBar";
 import { styleKey } from "@/lib/previewKey";
-import { isReviewShot, reviewFindings, visualReviewPrompt, type ProbeAt } from "@/lib/review";
+import { isReviewShot, layoutFixPrompt, reviewFindings, visualReviewPrompt, type ProbeAt } from "@/lib/review";
 import { setThumb } from "@/lib/thumb";
 import CodeView from "./CodeView";
 import ThemePanel from "./ThemePanel";
@@ -194,6 +194,23 @@ export default function Preview({
   };
 
   // Visual review: screenshot the whole page at desktop width, then at phone width, then restore the device.
+  // Measures the live page as it is now (see probe() in lib/previewDoc.ts); null if it does not answer.
+  const measure = (): Promise<Probe | null> =>
+    new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      const done = (v: Probe | null) => {
+        clearTimeout(timer);
+        window.removeEventListener("message", onMsg);
+        resolve(v);
+      };
+      const onMsg = (e: MessageEvent) => {
+        if (e.source === frame.current?.contentWindow && e.data?.type === "health-result" && e.data.id === id) done(e.data.probe);
+      };
+      const timer = setTimeout(() => done(null), 5000);
+      window.addEventListener("message", onMsg);
+      post({ type: "health", id });
+    });
+
   const captureReview = async (): Promise<{ shots: string[]; findings: string }> => {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const before = userDevice.current;
@@ -213,36 +230,20 @@ export default function Preview({
         window.addEventListener("message", onMsg);
         post({ type: "capture", mode: "review", id });
       });
-    // Measure the live page at each width too (elements sticking out past the screen edge, sideways scrolling).
-    const measure = (): Promise<Probe | null> =>
-      new Promise((resolve) => {
-        const id = Math.random().toString(36).slice(2);
-        const done = (v: Probe | null) => {
-          clearTimeout(timer);
-          window.removeEventListener("message", onMsg);
-          resolve(v);
-        };
-        const onMsg = (e: MessageEvent) => {
-          if (e.source === frame.current?.contentWindow && e.data?.type === "health-result" && e.data.id === id) done(e.data.probe);
-        };
-        const timer = setTimeout(() => done(null), 5000);
-        window.addEventListener("message", onMsg);
-        post({ type: "health", id });
-      });
     const shots: string[] = [];
     const probes: ProbeAt[] = [];
     try {
       setWide(true);
       await sleep(1100);
-      probes.push({ label: "desktop", probe: await measure() });
-      const a = await shoot();
+      const a = await shoot(); // first: the screenshot reveals every animated section, so the measurement sees all of them
       if (a) shots.push(a);
+      probes.push({ label: "desktop", probe: await measure() });
       setWide(false);
       setDevice("mobile");
       await sleep(1100);
-      probes.push({ label: "phone", probe: await measure() });
       const b = await shoot();
       if (b) shots.push(b);
+      probes.push({ label: "phone", probe: await measure() });
     } finally {
       setWide(false);
       setDevice(before);
@@ -255,11 +256,13 @@ export default function Preview({
   const reviewRefs = useRef({ captureReview, onAskAI, tab });
   reviewRefs.current = { captureReview, onAskAI, tab };
   const [reviewNote, setReviewNote] = useState<string | null>(null);
+  const reviewing = useRef(false);
   const lastReviewTick = useRef(reviewTick ?? 0);
   useEffect(() => {
     if (!reviewTick || reviewTick === lastReviewTick.current) return;
     lastReviewTick.current = reviewTick;
     let cancelled = false;
+    reviewing.current = true;
     (async () => {
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
       for (let i = 0; i < 40 && !cancelled && !(readyRef.current && !buildingRef.current); i++) await sleep(1000);
@@ -281,12 +284,47 @@ export default function Preview({
         shots,
         "Automatic visual review of the finished site (screenshots attached)"
       );
-    })();
+    })().finally(() => {
+      reviewing.current = false;
+    });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewTick]);
+  const [layoutIssues, setLayoutIssues] = useState("");
+  const layoutRefs = useRef({ measure, tab, device });
+  layoutRefs.current = { measure, tab, device };
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (building) {
+      wasRunning.current = true;
+      setLayoutIssues("");
+      return;
+    }
+    if (!wasRunning.current) return;
+    wasRunning.current = false;
+    // Give the final update (and the one reload after a first build) time to settle, then wait until the page is up.
+    let cancelled = false;
+    (async () => {
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      await sleep(5000);
+      for (let i = 0; i < 25 && !cancelled && !readyRef.current; i++) await sleep(1000);
+      await sleep(2000);
+      for (let attempt = 0; attempt < 3 && !cancelled; attempt++) {
+        const { tab, device } = layoutRefs.current;
+        if (reviewing.current || tab !== "preview" || (frame.current?.getBoundingClientRect().width ?? 0) < 200) return;
+        const probe = await layoutRefs.current.measure();
+        if (cancelled || reviewing.current) return;
+        if (probe) return setLayoutIssues(reviewFindings([{ label: device === "mobile" ? "phone" : device, probe }]));
+        await sleep(4000); // the page did not answer yet
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [building]);
+
   // Remember whether a run started on an empty project; clear it when the run ends.
   useEffect(() => {
     if (building && !wasBuilding.current) {
@@ -608,6 +646,26 @@ export default function Preview({
                 </button>
               </div>
             )}
+          </div>
+        )}
+        {layoutIssues && !building && !reviewNote && tab === "preview" && onAskAI && !editDisabled && (
+          <div role="status" className="rise absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-[#14110a]/95 px-3 py-2 text-xs text-amber-100 shadow-lg backdrop-blur">
+            <span title={layoutIssues}>
+              {layoutIssues.split("\n").length === 1 ? "1 layout problem" : `${layoutIssues.split("\n").length} layout problems`} found on the page
+            </span>
+            <button
+              onClick={() => {
+                const found = layoutIssues;
+                setLayoutIssues("");
+                onAskAI(layoutFixPrompt(found), [], "Fix the layout problems found on the page");
+              }}
+              className="btn-primary h-7 px-3 text-xs"
+            >
+              <Wrench size={12} /> Fix with AI
+            </button>
+            <button onClick={() => setLayoutIssues("")} aria-label="Dismiss layout problems" className="rounded-md px-2 py-1 text-amber-100/70 hover:bg-white/10">
+              Dismiss
+            </button>
           </div>
         )}
         {reviewNote && tab === "preview" && (

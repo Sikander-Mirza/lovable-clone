@@ -982,6 +982,77 @@ const EDITOR = String.raw`
         else if (minL > vw * 0.32 && maxR > vw * 0.88) emptySides.push({ title: title, side: "left", usedPercent: Math.round((vw - minL) / vw * 100) });
       });
     }
+    // Text printed over other text: a fixed navbar over the hero, a heading running into a paragraph.
+    var overlaps = [];
+    (function () {
+      var y0 = window.scrollY;
+      if (y0) window.scrollTo(0, 0); // fixed headers are judged where the visitor first sees them
+      // Visible part of a text line: nothing if it is hidden, faded out, or clipped away (closed accordion, carousel).
+      function visiblePart(el, r) {
+        var l = r.left, t = r.top, rr = r.right, b = r.bottom, alpha = 1;
+        for (var p = el; p && p !== document.documentElement; p = p.parentElement) {
+          var s = getComputedStyle(p);
+          if (s.visibility === "hidden" || s.display === "none") return null;
+          alpha *= parseFloat(s.opacity);
+          if (p !== el && p !== document.body && (s.overflowX !== "visible" || s.overflowY !== "visible")) {
+            var c = p.getBoundingClientRect();
+            l = Math.max(l, c.left); t = Math.max(t, c.top); rr = Math.min(rr, c.right); b = Math.min(b, c.bottom);
+          }
+        }
+        return alpha < 0.25 || rr - l < 8 || b - t < 8 ? null : { left: l, top: t, right: rr, bottom: b };
+      }
+      function pinned(el) {
+        for (var p = el; p && p !== document.body; p = p.parentElement) {
+          var pos = getComputedStyle(p).position;
+          if (pos === "fixed" || pos === "sticky") return true;
+        }
+        return false;
+      }
+      var lines = [];
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var node;
+      while ((node = walker.nextNode()) && lines.length < 500) {
+        var text = (node.nodeValue || "").replace(/\s+/g, " ").trim();
+        var el = node.parentElement;
+        if (text.length < 2 || !el || el.closest("[aria-hidden=true],script,style,#__err")) continue;
+        var range = document.createRange();
+        range.selectNodeContents(node);
+        var lh = parseFloat(getComputedStyle(el).lineHeight) || 0;
+        Array.prototype.forEach.call(range.getClientRects(), function (r) {
+          // Glyph boxes of tightly leaded type (leading-[0.9]) stick out of their line: judge the line box instead.
+          if (lh && r.height > lh) {
+            var cut = (r.height - lh) / 2;
+            r = { left: r.left, right: r.right, top: r.top + cut, bottom: r.bottom - cut };
+          }
+          var v = visiblePart(el, r);
+          if (v) lines.push({ el: el, text: text.slice(0, 40), box: v });
+        });
+      }
+      var seen = {};
+      for (var i = 0; i < lines.length && overlaps.length < 5; i++) {
+        for (var j = i + 1; j < lines.length && overlaps.length < 5; j++) {
+          var a = lines[i], b = lines[j];
+          if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+          var w = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+          var h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+          var smaller = Math.min(a.box.bottom - a.box.top, b.box.bottom - b.box.top);
+          // Tight leading makes neighbouring lines touch; a real collision covers a good part of the line.
+          if (w < 10 || h < smaller * 0.4) continue;
+          var key = a.text + "|" + b.text;
+          if (seen[key]) continue;
+          seen[key] = true;
+          overlaps.push({ a: a.text, b: b.text, pinned: pinned(a.el) !== pinned(b.el) });
+        }
+      }
+      if (y0) window.scrollTo(0, y0);
+    })();
+    // Pictures that loaded but take no space on screen (an absolute photo inside a wrapper without a size).
+    var collapsedImages = [];
+    Array.prototype.forEach.call(document.images, function (i) {
+      if (collapsedImages.length >= 6 || !i.complete || !i.naturalWidth || i.closest("[aria-hidden=true]")) return;
+      var r = i.getBoundingClientRect();
+      if (i.getClientRects().length && (r.width < 2 || r.height < 2)) collapsedImages.push({ src: String(i.getAttribute("src") || "").slice(0, 100), alt: String(i.alt || "").slice(0, 50) });
+    });
     // Images that visitors would see as broken (loading lazy ones are skipped: they are not complete yet).
     var brokenImages = [];
     Array.prototype.forEach.call(document.images, function (i) {
@@ -990,7 +1061,7 @@ const EDITOR = String.raw`
       if (!src || (i.complete && i.naturalWidth === 0)) brokenImages.push({ src: String(src || "").slice(0, 100), alt: String(i.alt || "").slice(0, 50) });
     });
     return {
-      brokenImages: brokenImages,
+      brokenImages: brokenImages, overlaps: overlaps, collapsedImages: collapsedImages,
       lonelyGrids: lonelyGrids, emptySides: emptySides, raggedRows: raggedRows,
       cutOff: cutOff,
       h1Count: document.querySelectorAll("h1").length, headingSkips: skips,

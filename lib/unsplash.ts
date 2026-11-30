@@ -13,6 +13,7 @@ const SKIP_PREFIXES = [
   "The build does not match",
   "Your first version is too thin",
   "Do a visual design review",
+  "The running page was measured",
 ];
 
 export function wantsPhotos(files: Record<string, string>, request: string): boolean {

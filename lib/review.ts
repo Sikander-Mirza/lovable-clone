@@ -1,4 +1,4 @@
-import { describeBroken, describeCutOff, type Probe } from "./health";
+import { describeBroken, describeCollapsed, describeCutOff, describeOverlap, type Probe } from "./health";
 
 // Visual self-review: the builder screenshots the running preview (desktop and phone) and asks
 // the model to look at it like a designer and fix real visual defects.
@@ -22,8 +22,10 @@ export function reviewFindings(probes: ProbeAt[]): string {
   // Broken images are the same at every width: report each once.
   const broken = new Set(probes.flatMap(({ probe }) => (probe?.brokenImages ?? []).map(describeBroken)));
   for (const b of broken) lines.push(`- This image is broken: ${b}. The project has no image files: use a different photo URL copied exactly from your instructions (the path starts with photo-), or a styled text wordmark or lucide icon for a logo.`);
+  for (const c of new Set(probes.flatMap(({ probe }) => (probe?.collapsedImages ?? []).map(describeCollapsed)))) lines.push(`- Missing picture: ${c}.`);
   for (const { label, probe } of probes) {
     if (!probe) continue;
+    for (const o of probe.overlaps ?? []) lines.push(`- At ${label} width ${describeOverlap(o)}.`);
     if (probe.scrollWidth > probe.clientWidth + 1) {
       lines.push(`- At ${label} width the page scrolls sideways (content is ${probe.scrollWidth}px wide on a ${probe.clientWidth}px screen).`);
     }
@@ -46,6 +48,11 @@ export function reviewFindings(probes: ProbeAt[]): string {
   }
   return lines.join("\n");
 }
+
+/** Sent by the "Fix layout" button after an edit that left measurable problems on the page. */
+export const layoutFixPrompt = (findings: string) =>
+  "The running page was measured and has these layout problems. Fix every one of them with small <edit> blocks, " +
+  `keeping the content and the visual direction exactly as they are:\n${findings}`;
 
 export function visualReviewPrompt(shots: number, findings = ""): string {
   const what =

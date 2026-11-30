@@ -207,3 +207,9 @@ Screenshots taken by the preview (card thumbnails and the design review) now emb
 - **Grid holes** (`raggedRows`): on wide screens a grid row in which some columns have no card is reported, for example a bento whose spans add up to 5 of 6, or 2 cards left over in a 6-column row. It judges columns rather than card widths (centered cards are fine), treats a slightly raised featured card as part of its row, looks through the `display: contents` wrappers of `Stagger`, and accepts the normal shorter last row of an equal-card grid.
 - **Unsplash URLs without `photo-`** (`images.unsplash.com/1438761681033-...`) are repaired in code (`lib/photoUrls.ts`) when the model's files are applied.
 - Section padding in the style playbooks is smaller, because the padding of neighbouring sections adds up.
+
+## Layout check after every change
+- After every AI change (not only the first build), the preview measures the finished page. If it finds layout problems, a bar at the bottom of the preview says how many, with a **Fix with AI** button that sends exactly those measurements (`layoutFixPrompt` in `lib/review.ts`). Nothing is sent, and nothing is spent, unless you press it. It measures at the preview size you are looking at.
+- **Text printed over other text** (`overlaps` in `probe()`) catches a fixed navbar over the hero or a heading running into a paragraph. It compares line boxes, not glyph boxes (tight leading is not a collision), and ignores text that is hidden, faded out or clipped (closed accordions, carousels).
+- **Pictures that take no space** (`collapsedImages`): an image that loaded but is 0px on screen.
+- **`Parallax` around a background photo** now fills its section. Its wrapper had no size, and because it is transformed, an `absolute inset-0` photo inside it was positioned against that empty box and disappeared. The luxe-dark playbook had taught exactly that pattern, and now shows the working one.

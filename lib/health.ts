@@ -28,6 +28,10 @@ export type Probe = {
   raggedRows?: { cls: string; row: number; emptyPx: number }[];
   /** Images that do not load (a missing file, an empty src). */
   brokenImages?: { src: string; alt: string }[];
+  /** Text printed over other text; pinned: one of the two belongs to a fixed or sticky bar. */
+  overlaps?: { a: string; b: string; pinned: boolean }[];
+  /** Pictures that loaded but are 0px wide or tall on screen. */
+  collapsedImages?: { src: string; alt: string }[];
 };
 
 // ----------------------------------------------------------- contrast
@@ -131,6 +135,17 @@ export function staticChecks(files: Record<string, string>): Check[] {
 
 // ----------------------------------------------------------- live checks
 
+export function describeOverlap(o: NonNullable<Probe["overlaps"]>[number]): string {
+  const why = o.pinned
+    ? " (the fixed navbar covers the content under it: give the first section top padding of pt-32 or more, and make the navbar's items fit in one row)"
+    : "";
+  return `the text "${o.a}" is printed on top of the text "${o.b}"${why}`;
+}
+
+export function describeCollapsed(c: NonNullable<Probe["collapsedImages"]>[number]): string {
+  return `the image "${c.alt || "no alt text"}" loaded but takes no space on screen (usually an absolute image inside a wrapper with no size: give the wrapper "absolute inset-0" or a height)`;
+}
+
 export function describeBroken(b: NonNullable<Probe["brokenImages"]>[number]): string {
   return `"${b.alt || "no alt text"}" (src ${b.src ? b.src : "is empty"})`;
 }
@@ -187,6 +202,18 @@ export function probeChecks(p: Probe): Check[] {
       fix: p.brokenImages?.length
         ? `These images are broken: ${p.brokenImages.map(describeBroken).join("; ")}. The project has no image files of its own: use a real photo URL from your instructions, or replace a logo with a styled text wordmark or a lucide icon.`
         : undefined,
+    },
+    {
+      id: "layout-overlap", group: "Mobile", label: "No text printed over other text",
+      status: p.overlaps?.length ? "fail" : "pass",
+      detail: p.overlaps?.length ? describeOverlap(p.overlaps[0]) : undefined,
+      fix: p.overlaps?.length ? `Fix text that collides: ${p.overlaps.map(describeOverlap).join("; ")}.` : undefined,
+    },
+    {
+      id: "images-visible", group: "Accessibility", label: "Pictures are visible",
+      status: p.collapsedImages?.length ? "fail" : "pass",
+      detail: p.collapsedImages?.length ? describeCollapsed(p.collapsedImages[0]) : undefined,
+      fix: p.collapsedImages?.length ? `Fix pictures that do not show: ${p.collapsedImages.map(describeCollapsed).join("; ")}.` : undefined,
     },
     {
       id: "layout-cutoff", group: "Mobile", label: "Nothing sticks out past the screen edge",
