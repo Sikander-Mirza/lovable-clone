@@ -1,4 +1,4 @@
-# lovable-clone
+# No Code Tool
 
 Describe an app in chat, and an AI builds it as a React project with a live in-browser preview. Iterate by chatting; every change rewrites the affected files.
 

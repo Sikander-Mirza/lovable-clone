@@ -15,7 +15,7 @@ export async function POST(req: Request) {
       token: conn.token,
       repo: String(body.repo ?? ""),
       files: body.files ?? {},
-      message: String(body.message ?? "Update from lovable-clone"),
+      message: String(body.message ?? "Update from No Code Tool"),
       createIfMissing: !!body.createIfMissing,
       isPrivate: body.isPrivate !== false,
     });

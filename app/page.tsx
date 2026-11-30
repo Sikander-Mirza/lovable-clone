@@ -195,7 +195,7 @@ export default function Home() {
           <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 shadow-lg shadow-violet-900/40">
             <Sparkles size={16} className="text-white" />
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">Lovable Clone</span>
+          <span className="text-[15px] font-semibold tracking-tight">No Code Tool</span>
         </div>
         <AuthButton onChange={refresh} />
       </header>

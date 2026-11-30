@@ -5,7 +5,7 @@ import { Inter } from "next/font/google";
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Lovable Clone",
+  title: "No Code Tool",
   description: "Describe an app and watch it get built.",
 };
 

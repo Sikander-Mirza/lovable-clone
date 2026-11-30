@@ -80,7 +80,7 @@ export default function GitHubSync({
       const payload = {
         repo,
         files: toRepoFiles(files, name),
-        message: `Update from lovable-clone (${new Date().toISOString().slice(0, 16).replace("T", " ")})`,
+        message: `Update from No Code Tool (${new Date().toISOString().slice(0, 16).replace("T", " ")})`,
         createIfMissing: create,
         isPrivate: priv,
       };
@@ -170,7 +170,7 @@ export default function GitHubSync({
               <label className="block text-xs text-white/65">
                 Personal access token{" "}
                 <a
-                  href="https://github.com/settings/tokens/new?scopes=repo&description=lovable-clone"
+                  href="https://github.com/settings/tokens/new?scopes=repo&description=no-code-tool"
                   target="_blank"
                   rel="noreferrer"
                   className="text-violet-400 hover:underline"

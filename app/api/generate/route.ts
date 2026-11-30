@@ -70,7 +70,7 @@ export async function POST(req: Request) {
       apiKey: process.env.LLM_BACKUP_API_KEY,
       baseURL: process.env.LLM_BACKUP_BASE_URL || "https://openrouter.ai/api/v1",
       maxRetries: 0,
-      defaultHeaders: { "HTTP-Referer": process.env.APP_URL || "http://localhost:3000", "X-Title": "Lovable Clone" },
+      defaultHeaders: { "HTTP-Referer": process.env.APP_URL || "http://localhost:3000", "X-Title": "No Code Tool" },
     });
     for (const model of list(process.env.LLM_BACKUP_MODELS, "cohere/north-mini-code:free")) {
       targets.push({ client: backup, model, provider: "backup" });

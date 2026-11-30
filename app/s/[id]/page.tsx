@@ -77,7 +77,7 @@ export default function SharedSite({ params }: { params: Promise<{ id: string }>
         href="/"
         className="fixed bottom-3 right-3 flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0d0d14]/90 px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur hover:bg-[#0d0d14]"
       >
-        <Sparkles size={12} className="text-violet-300" /> Made with Lovable Clone
+        <Sparkles size={12} className="text-violet-300" /> Made with No Code Tool
       </Link>
     </main>
   );

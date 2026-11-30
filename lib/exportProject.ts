@@ -165,7 +165,7 @@ createRoot(document.getElementById("root")).render(<App />);
   out[".gitignore"] = "node_modules\ndist\n.env\n";
   out["README.md"] = `# ${name}
 
-Generated with lovable-clone.
+Generated with No Code Tool.
 
 \`\`\`bash
 npm install
