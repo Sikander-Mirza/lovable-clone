@@ -539,3 +539,21 @@ test.describe("publishing from the Share dialog", () => {
     expect(row?.subdomain).toBeNull();
   });
 });
+
+test.describe("sign-in dialog", () => {
+  test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL, "needs Supabase configured in .env.local");
+
+  test("sits on top of the home page instead of under the headline", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Sign in" });
+    await expect(dialog).toBeVisible();
+    // The element at the middle of the dialog must be the dialog itself (or part of it), not the headline behind it.
+    const covered = await dialog.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + 20);
+      return !top || !el.contains(top);
+    });
+    expect(covered).toBe(false);
+  });
+});

@@ -3,6 +3,7 @@
 import { useEscape } from "@/lib/useEscape";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { User } from "@supabase/supabase-js";
 import { LogOut } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
@@ -79,7 +80,8 @@ export default function AuthButton({ onChange }: { onChange: () => void }) {
       >
         Sign in
       </button>
-      {open && (
+      {/* In a portal: the page header is its own stacking context, so inside it the dialog would sit under the page content. */}
+      {open && createPortal(
         <div
           className="modal-backdrop"
           onClick={() => setOpen(false)}
@@ -122,7 +124,8 @@ export default function AuthButton({ onChange }: { onChange: () => void }) {
               {mode === "in" ? "No account? Create one" : "Have an account? Sign in"}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
