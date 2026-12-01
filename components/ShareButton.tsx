@@ -1,31 +1,56 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Link2, Loader2 } from "lucide-react";
+import { Check, Copy, ExternalLink, Globe, Link2, Loader2 } from "lucide-react";
 import { useEscape } from "@/lib/useEscape";
-import { getShareState, publishShare, shareUrl, stopSharing, type ShareState } from "@/lib/share";
+import { getShareState, publishShare, publishSite, shareUrl, stopSharing, unpublishSite, type ShareState } from "@/lib/share";
+import { siteUrl, slugifyName, subdomainProblem } from "@/lib/subdomain";
 import type { Project } from "@/lib/store";
 
 /** Header button: publish a read-only link to a snapshot of the project. */
 export default function ShareButton({ project }: { project: Project }) {
+  const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "";
   const [open, setOpen] = useState(false);
   useEscape(open, () => setOpen(false));
   const [state, setState] = useState<ShareState | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sub, setSub] = useState("");
+  const [subError, setSubError] = useState("");
   const hasFiles = Object.keys(project.files).length > 0;
 
   useEffect(() => {
     if (!open) return;
     setState(null);
-    getShareState(project.id).then(setState);
-  }, [open, project.id]);
+    setSubError("");
+    getShareState(project.id).then((s) => {
+      setState(s);
+      setSub(s.status === "shared" && s.subdomain ? s.subdomain : slugifyName(project.name));
+    });
+  }, [open, project.id, project.name]);
 
   const url = state?.status === "shared" ? shareUrl(window.location.origin, state.id) : "";
 
   const publish = async () => {
     setBusy(true);
     setState(await publishShare(project, state?.status === "shared" ? state.id : undefined));
+    setBusy(false);
+  };
+  const liveUrl = state?.status === "shared" && state.subdomain && root ? siteUrl(state.subdomain, root) : "";
+  const publishSubdomain = async () => {
+    const name = sub.trim().toLowerCase();
+    const problem = subdomainProblem(name);
+    if (problem) return setSubError(problem);
+    setBusy(true);
+    setSubError("");
+    const res = await publishSite(project, name, state?.status === "shared" ? state.id : undefined);
+    if (res.ok) setState(res.state);
+    else setSubError(res.reason);
+    setBusy(false);
+  };
+  const unpublishSubdomain = async () => {
+    setBusy(true);
+    if (await unpublishSite(project.id)) setState((s) => (s?.status === "shared" ? { ...s, subdomain: undefined } : s));
     setBusy(false);
   };
   const stop = async () => {
@@ -108,6 +133,59 @@ export default function ShareButton({ project }: { project: Project }) {
                     Stop sharing
                   </button>
                 </div>
+              </div>
+            )}
+
+            {root && (state?.status === "none" || state?.status === "shared") && (
+              <div className="space-y-2 border-t border-white/10 pt-3">
+                <h3 className="flex items-center gap-1.5 text-sm font-medium">
+                  <Globe size={14} /> Publish on its own address
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    value={sub}
+                    onChange={(e) => {
+                      setSub(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""));
+                      setSubError("");
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && publishSubdomain()}
+                    placeholder="my-site"
+                    aria-label="Site name"
+                    spellCheck={false}
+                    className="field min-w-0 flex-1 text-xs"
+                  />
+                  <span className="truncate text-xs text-white/60">.{root}</span>
+                </div>
+                {subError && (
+                  <div role="alert" className="text-xs text-red-300">
+                    {subError}
+                  </div>
+                )}
+                {liveUrl ? (
+                  <div className="space-y-2">
+                    <a
+                      href={liveUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-1.5 truncate text-xs text-emerald-300 hover:underline"
+                    >
+                      <ExternalLink size={12} /> {liveUrl.replace(/^https?:\/\//, "")} is live
+                    </a>
+                    <div className="flex gap-2">
+                      <button onClick={publishSubdomain} disabled={busy} className="btn-ghost h-8 flex-1 text-xs">
+                        {busy ? <Loader2 size={12} className="animate-spin" /> : null}
+                        {sub === (state?.status === "shared" ? state.subdomain : "") ? "Update with latest changes" : "Move to this name"}
+                      </button>
+                      <button onClick={unpublishSubdomain} disabled={busy} className="btn-ghost h-8 px-3 text-xs hover:text-red-300">
+                        Take offline
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button onClick={publishSubdomain} disabled={busy || !sub} className="btn-primary h-9 w-full">
+                    {busy ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />} Publish
+                  </button>
+                )}
               </div>
             )}
 

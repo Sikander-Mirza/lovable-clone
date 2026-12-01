@@ -213,3 +213,16 @@ Screenshots taken by the preview (card thumbnails and the design review) now emb
 - **Text printed over other text** (`overlaps` in `probe()`) catches a fixed navbar over the hero or a heading running into a paragraph. It compares line boxes, not glyph boxes (tight leading is not a collision), and ignores text that is hidden, faded out or clipped (closed accordions, carousels).
 - **Pictures that take no space** (`collapsedImages`): an image that loaded but is 0px on screen.
 - **`Parallax` around a background photo** now fills its section. Its wrapper had no size, and because it is transformed, an `absolute inset-0` photo inside it was positioned against that empty box and disappeared. The luxe-dark playbook had taught exactly that pattern, and now shows the working one.
+
+## Publish sites on their own subdomain (like `my-shop.yourdomain.com`)
+
+**Share → Publish on its own address** puts a snapshot of the project on `<name>.<your domain>`. One deployment of this app serves every site: `middleware.ts` reads the subdomain from the request and rewrites it to `/sites/<name>`, which loads that site from the Supabase `shares` table (`get_site()`), the same snapshot a share link uses. Publishing takes a second and costs nothing extra; **Update with latest changes** refreshes it and **Take offline** frees the name.
+
+Set it up:
+
+1. Run the **subdomains** section at the end of `supabase/schema.sql` in the Supabase SQL editor (it also needs the earlier `shares` section).
+2. Set `NEXT_PUBLIC_ROOT_DOMAIN` to your domain without `https://` (`yourdomain.com`; locally `localhost:3000`, where `name.localhost:3000` works in Chrome). Set `APP_URL` to `https://yourdomain.com`.
+3. On Vercel, add both `yourdomain.com` and the wildcard `*.yourdomain.com` to the project (Settings → Domains). A wildcard needs the domain to use Vercel's nameservers (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`), which Vercel shows you when you add it.
+4. Copy the variables from `vercel.env` (gitignored, generated from `.env.local`) into Settings → Environment Variables, then redeploy. `NEXT_PUBLIC_*` values are baked in at build time, so changing them needs a new deployment.
+
+Names are 3-40 lowercase letters, numbers and hyphens; reserved ones (`www`, `app`, `api`, ...) are refused. The published page renders in the browser (like share links), so it is not server-side rendered for search engines.

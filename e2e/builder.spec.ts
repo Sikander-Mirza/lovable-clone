@@ -460,3 +460,82 @@ test.describe("on a phone", () => {
     await expect(page.getByLabel("Message the AI")).toBeVisible();
   });
 });
+
+test.describe("published sites on their own subdomain", () => {
+  // Needs the Supabase variables (the site is read through get_site) and a root domain of localhost:<port>.
+  test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL, "needs Supabase configured in .env.local");
+  const port = process.env.E2E_PORT || "3000";
+  const SITE = { "src/App.js": "export default function App(){ return <main><h1 data-testid='hello'>Harbor Coffee is live</h1></main>; }" };
+
+  test("<name>.localhost shows the published site, and an unknown name says so", async ({ page }) => {
+    await page.route("**/rest/v1/rpc/get_site*", async (route) => {
+      const sub = JSON.parse(route.request().postData() ?? "{}").sub;
+      const rows = sub === "harbor-coffee" ? [{ project_id: "11111111-1111-1111-1111-111111111111", name: "Harbor Coffee", files: SITE, updated_at: new Date().toISOString() }] : [];
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
+    });
+    await page.goto(`http://harbor-coffee.localhost:${port}/`);
+    await expect(page.frameLocator('iframe[title="Harbor Coffee"]').getByTestId("hello")).toHaveText("Harbor Coffee is live", { timeout: 60_000 });
+    await expect(page).toHaveTitle("Harbor Coffee");
+    await page.goto(`http://nobody-here.localhost:${port}/`);
+    await expect(page.getByRole("heading", { name: "This site isn't published" })).toBeVisible();
+    // The bare domain is still the normal app.
+    await page.goto(`http://localhost:${port}/`);
+    await expect(page.getByPlaceholder(/landing page for a coffee shop/i)).toBeVisible();
+  });
+});
+
+test.describe("publishing from the Share dialog", () => {
+  test.skip(!process.env.NEXT_PUBLIC_SUPABASE_URL, "needs Supabase configured in .env.local");
+
+  test("a signed-in user picks a name, publishes, sees the live address, and can take it offline", async ({ page }) => {
+    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const ref = new URL(sbUrl).hostname.split(".")[0];
+    const uid = "22222222-2222-2222-2222-222222222222";
+    const session = {
+      access_token: "fake", refresh_token: "fake", token_type: "bearer", expires_in: 36000,
+      expires_at: Math.floor(Date.now() / 1000) + 36000,
+      user: { id: uid, aud: "authenticated", role: "authenticated", email: "t@example.com", app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+    };
+    await page.addInitScript(([k, v]) => { try { if (location.protocol.startsWith("http") && !window.name.startsWith("lv-")) localStorage.setItem(k, v); } catch {} }, [`sb-${ref}-auth-token`, JSON.stringify(session)]);
+
+    let row = null as Record<string, unknown> | null;
+    const projects = new Map<string, Record<string, unknown>>();
+    await page.route("**/rest/v1/**", async (route) => {
+      const req = route.request();
+      const url = req.url();
+      const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+      if (url.includes("/rpc/subdomain_available")) return json(JSON.parse(req.postData() ?? "{}").sub !== "taken-name");
+      const one = (req.headers()["accept"] ?? "").includes("pgrst.object");
+      const found = (r: unknown) => (one ? (r ? json(r) : json({ code: "PGRST116", details: "0 rows", message: "no rows" }, 406)) : json(r ? [r] : []));
+      if (url.includes("/projects")) {
+        if (req.method() === "GET") return found(projects.get(new URL(url).searchParams.get("id")?.replace("eq.", "") ?? "") ?? null);
+        for (const r of [JSON.parse(req.postData() ?? "{}")].flat()) projects.set(r.id, { ...(projects.get(r.id) ?? {}), ...r });
+        return json(null, 201);
+      }
+      if (url.includes("/shares")) {
+        if (req.method() === "GET") return found(row);
+        if (req.method() === "POST") { row = { ...(row ?? {}), ...JSON.parse(req.postData() ?? "{}") }; return json(null, 201); }
+        if (req.method() === "PATCH") { row = { ...(row ?? {}), ...JSON.parse(req.postData() ?? "{}") }; return json(null, 204); }
+        if (req.method() === "DELETE") { row = null; return json(null, 204); }
+      }
+      return route.continue();
+    });
+    await mockAI(page);
+    await buildSite(page);
+    await page.getByRole("button", { name: "Share a read-only link" }).click();
+    const dialog = page.getByRole("dialog", { name: "Share a read-only link" });
+    const nameField = dialog.getByLabel("Site name");
+    await expect(nameField).toHaveValue(/.{3,}/);
+    await nameField.fill("taken-name");
+    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("That name is already taken.");
+    await nameField.fill("Harbor Coffee!");
+    await expect(nameField).toHaveValue("harborcoffee");
+    await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(dialog.getByRole("link", { name: /harborcoffee\.localhost:\d+ is live/ })).toBeVisible();
+    expect(row?.subdomain).toBe("harborcoffee");
+    await dialog.getByRole("button", { name: "Take offline" }).click();
+    await expect(dialog.getByRole("button", { name: "Publish", exact: true })).toBeVisible();
+    expect(row?.subdomain).toBeNull();
+  });
+});

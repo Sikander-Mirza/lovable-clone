@@ -12,3 +12,6 @@ evals/results
 # Playwright
 test-results
 playwright-report
+
+# Production env values to paste into Vercel (secrets)
+vercel.env
