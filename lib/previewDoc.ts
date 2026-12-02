@@ -3,7 +3,7 @@
 // the module graph, and an import map points npm packages at esm.sh.
 
 import { fontsHref, parseTheme, tailwindConfig } from "./theme";
-import { htmlAttrs, parseSite, scriptFontCss, scriptFontLink, whatsappWidget } from "./site";
+import { htmlAttrs, parseSite, scriptFontCss, scriptFontLink, themeSwitchWidget, whatsappWidget } from "./site";
 import { UI_KIT_SOURCE } from "./uiKit";
 
 const REACT = "18.3.1";
@@ -229,6 +229,9 @@ async function capture(d) {
   const review = d.mode === "review"; // a tall screenshot for the AI's visual review, of whatever page is showing
   if (!review && window.__lvRoute && window.__lvRoute !== "/") return;
   const y = window.scrollY;
+  // Screenshots show the site as designed: no dark/black-and-white filter (the veil is not part of the picture, so pictures must not stay inverted).
+  const savedTheme = document.documentElement.getAttribute("data-lv-theme");
+  document.documentElement.removeAttribute("data-lv-theme");
   try {
     if (!window.htmlToImage) {
       await new Promise((res, rej) => {
@@ -252,7 +255,7 @@ async function capture(d) {
     window.scrollTo(0, 0);
     const W = Math.max(320, window.innerWidth);
     // One broken image (a made-up path, an empty src) must not fail the whole screenshot: leave it out of the picture.
-    const usable = (node) => !(node.tagName === "IMG" && (!node.getAttribute("src") || (node.complete && node.naturalWidth === 0)));
+    const usable = (node) => !(node.tagName === "IMG" && (!node.getAttribute("src") || (node.complete && node.naturalWidth === 0))) && !(node.getAttribute && node.getAttribute("data-lv-switch"));
     const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     if (review) {
       const H = Math.min(Math.max(document.documentElement.scrollHeight, window.innerHeight), 3200);
@@ -282,6 +285,7 @@ async function capture(d) {
     /* best effort: cards fall back to the colored badge; a review continues without this shot */
     parent.postMessage({ type: review ? "review-shot" : "thumbnail-error", id: d.id, data: null, message: describeError(err) }, "*");
   } finally {
+    if (savedTheme) document.documentElement.setAttribute("data-lv-theme", savedTheme);
     window.scrollTo(0, y);
   }
 }
@@ -1160,6 +1164,7 @@ ${scriptFontLink(site.seo.lang)}
 <body>
 <div id="root"></div>
 ${whatsappWidget(site.whatsapp)}
+${themeSwitchWidget(site.themeSwitch)}
 <script>window.__PARTIAL__ = ${partial};window.__FILES__ = ${safe(JSON.stringify(files))};</script>
 <script>${EDITOR}</script>
 <script>${RUNNER}</script>

@@ -3,7 +3,7 @@
 
 import { THEME_PATH, fontsHref, parseTheme, tailwindConfig } from "./theme";
 import { UI_KIT_SOURCE } from "./uiKit";
-import { SITE_PATH, htmlAttrs, parseSite, scriptFontCss, scriptFontLink, seoTags, whatsappWidget } from "./site";
+import { SITE_PATH, htmlAttrs, parseSite, scriptFontCss, scriptFontLink, seoTags, themeSwitchWidget, whatsappWidget } from "./site";
 
 const slug = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "app";
@@ -125,6 +125,7 @@ export default defineConfig({
   <body>
     <div id="root"></div>
     ${whatsappWidget(site.whatsapp)}
+    ${themeSwitchWidget(site.themeSwitch)}
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

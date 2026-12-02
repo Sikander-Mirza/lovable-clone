@@ -170,6 +170,20 @@ export default function SitePanel({
                 </div>
               )}
             </div>
+            <div className="border-t border-white/10 pt-3">
+              <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-white/80">
+                Light / dark / black &amp; white switch
+                <input
+                  type="checkbox"
+                  checked={draft.themeSwitch}
+                  onChange={(e) => update({ ...draft, themeSwitch: e.target.checked })}
+                  className="accent-violet-500"
+                />
+              </label>
+              <p className="mt-1.5 text-xs leading-snug text-white/60">
+                A small round button at the bottom left lets visitors pick Light, Dark or Black &amp; white. It works on every site, whatever the AI wrote.
+              </p>
+            </div>
             <PopoverClose onClose={() => setOpen(false)} />
           </div>
         </>

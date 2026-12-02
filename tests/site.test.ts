@@ -56,3 +56,27 @@ test("Urdu and Arabic pages are right-to-left with a script font; English is unt
   assert.equal(scriptFontLink("en"), "");
   assert.equal(scriptFontCss("en"), "");
 });
+
+import { themeSwitchWidget } from "../lib/site";
+import { buildPreviewDoc } from "../lib/previewDoc";
+import { toRepoFiles } from "../lib/exportProject";
+
+test("every site gets the light/dark/black-and-white switch unless it is turned off", () => {
+  assert.equal(parseSite({}).themeSwitch, true);
+  assert.equal(parseSite({ "/site.json": JSON.stringify({ seo: {} }) }).themeSwitch, true);
+  assert.equal(parseSite({ "/site.json": JSON.stringify({ themeSwitch: false }) }).themeSwitch, false);
+  assert.equal(themeSwitchWidget(false), "");
+  const w = themeSwitchWidget(true);
+  assert.match(w, /html\[data-lv-theme=flip\]\{filter:invert\(1\) hue-rotate\(180deg\)\}/);
+  assert.match(w, /grayscale\(1\)/);
+  assert.ok(!w.includes("</script><script"), "one script");
+});
+
+test("the switch is in the preview document and in the exported index.html, and off when disabled", () => {
+  const files = { "/App.js": "export default function App(){ return <p>hi</p>; }" };
+  assert.match(buildPreviewDoc(files), /data-lv-switch=btn/);
+  assert.match(toRepoFiles(files, "x")["index.html"], /data-lv-switch=btn/);
+  const off = { ...files, "/site.json": JSON.stringify({ themeSwitch: false }) };
+  assert.ok(!buildPreviewDoc(off).includes("data-lv-switch=btn"));
+  assert.ok(!toRepoFiles(off, "x")["index.html"].includes("data-lv-switch=btn"));
+});

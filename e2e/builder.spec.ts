@@ -557,3 +557,36 @@ test.describe("sign-in dialog", () => {
     expect(covered).toBe(false);
   });
 });
+
+test.describe("light / dark / black-and-white switch", () => {
+  const frame = (page: import("@playwright/test").Page) => page.frameLocator('iframe[title="Preview"]');
+
+  test("every built site has the switch; Dark and Black & white apply a filter, Light removes it", async ({ page }) => {
+    await mockAI(page);
+    await buildSite(page);
+    const f = frame(page);
+    const html = f.locator("html");
+    await f.getByRole("button", { name: /Theme: light, dark or black and white/ }).click({ timeout: 60_000 });
+    await f.getByRole("radio", { name: "Dark" }).click();
+    await expect(html).toHaveAttribute("data-lv-theme", "flip");
+    const filter = (sel: string) => f.locator(sel).evaluate((el) => getComputedStyle(el).filter);
+    expect(await filter("html")).toMatch(/invert\(1\)/);
+    await f.getByRole("button", { name: /Theme: light, dark or black and white/ }).click();
+    await f.getByRole("radio", { name: "Black & white" }).click();
+    await expect(html).toHaveAttribute("data-lv-theme", "bw");
+    expect(await filter("html")).toMatch(/grayscale\(1\)/);
+    await f.getByRole("button", { name: /Theme: light, dark or black and white/ }).click();
+    await f.getByRole("radio", { name: "Light" }).click();
+    await expect(html).not.toHaveAttribute("data-lv-theme", /.+/);
+  });
+
+  test("the Site panel can turn the switch off for a site", async ({ page }) => {
+    await mockAI(page);
+    await buildSite(page);
+    const f = frame(page);
+    await expect(f.getByRole("button", { name: /Theme: light, dark or black and white/ })).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: /Site settings/ }).click();
+    await page.getByLabel(/Light \/ dark \/ black & white switch/).uncheck();
+    await expect(f.getByRole("button", { name: /Theme: light, dark or black and white/ })).toHaveCount(0, { timeout: 30_000 });
+  });
+});
